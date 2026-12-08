@@ -76,11 +76,11 @@ class CreateWorkfile(plugin.PureRefAutoCreator):
                 project_name, folder_entity["id"], task_name
             )
             product_name = self.get_product_name(
-                variant,
-                task_entity,
-                folder_entity,
-                project_name,
-                host_name,
+                project_name=project_name,
+                folder_entity=folder_entity,
+                task_entity=task_entity,
+                variant=variant,
+                host_name=host_name,
                 product_type=self.product_type,
             )
             current_instance["folderPath"] = folder_path

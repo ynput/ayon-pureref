@@ -21,7 +21,9 @@ class WorkfileLoader(load.LoaderPlugin):
             self.filepath_from_context(context)
         )
         if not os.path.exists(file_path):
-            raise FileExistsError("The loaded file not found.")
+            raise FileNotFoundError(
+                f"The loaded file not found: {file_path}"
+            )
 
         host = registered_host()
         host.open_workfile(file_path)

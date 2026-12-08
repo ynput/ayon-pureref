@@ -6,7 +6,7 @@ from ayon_pureref.api.pipeline import containerise
 
 
 class LoadImage(load.LoaderPlugin):
-    """Load still image into Nuke"""
+    """Load still image into PureRef."""
 
     product_base_types = {
         "render2d",
