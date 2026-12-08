@@ -14,14 +14,15 @@ def image_format_enum() -> list[dict[str, str]]:
 class ExtractImageSettings(BaseSettingsModel):
     """Settings for the ExtractImage plugin."""
     extension: str = SettingsField(
+        "",
         enum_resolver=image_format_enum,
         title="Image extension"
     )
-    resolution_width: int = SettingsField(title="Resolution width")
-    resolution_height: int = SettingsField(title="Resolution height")
-    canvas_background: bool = SettingsField(title="Canvas background")
-    image_borders: bool = SettingsField(title="Image borders")
-    include_children: bool = SettingsField(title="Include children")
+    resolution_width: int = SettingsField(0, title="Resolution width")
+    resolution_height: int = SettingsField(0, title="Resolution height")
+    canvas_background: bool = SettingsField(False, title="Canvas background")
+    image_borders: bool = SettingsField(False, title="Image borders")
+    include_children: bool = SettingsField(False, title="Include children")
 
 
 class PublisherModel(BaseSettingsModel):
