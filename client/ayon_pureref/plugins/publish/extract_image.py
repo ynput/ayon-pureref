@@ -36,19 +36,19 @@ class ExtractImage(publish.Extractor,
             filepath,
             resolutionWidth=attr_values["resolutionWidth"],
             resolutionHeight=attr_values["resolutionHeight"],
-            canvasBackground=attr_values.get("canvasBackground", False),
-            imageBorders=attr_values.get("imageBorders", False),
-            includeChildren=attr_values.get("includeChildren", False),
+            canvas_background=attr_values.get("canvasBackground", False),
+            image_borders=attr_values.get("imageBorders", False),
+            include_children=attr_values.get("includeChildren", False),
         )
 
         if "representations" not in instance.data:
             instance.data["representations"] = []
 
         representation = {
-        "name": self.extension,
-        "ext": self.extension,
-        "files": filename,
-        "stagingDir": staging_dir,
+            "name": self.extension,
+            "ext": self.extension,
+            "files": filename,
+            "stagingDir": staging_dir,
         }
 
         creator_attributes = instance.data["creator_attributes"]
@@ -58,7 +58,7 @@ class ExtractImage(publish.Extractor,
             # fallback frame range data for single images
             instance.data["frameStart"] = 1001
             instance.data["frameEnd"] = 1001
-            instance.data['fps'] = instance.context.data["fps"]
+            instance.data["fps"] = instance.context.data["fps"]
 
         instance.data["representations"].append(representation)
         self.log.info(

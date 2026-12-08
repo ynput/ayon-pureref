@@ -1,6 +1,5 @@
 """Pipeline tools for AYON PureRef integration."""
 from __future__ import annotations
-import ast
 import json
 import logging
 import os
@@ -120,8 +119,12 @@ class PureRefHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
 
     def save_workfile(self, filepath=None):
         prev_filepath = self.get_current_workfile()
+        if filepath is None:
+            filepath = prev_filepath
+        if not filepath:
+            return None
         filepath = save_pureref_file(prev_filepath, filepath)
-        print(f"Saving pur file: {filepath}")
+        log.debug(f"Saving pur file: {filepath}")
         copy_ayon_data(filepath)
         os.environ["CURRENT_PUR"] = filepath
         return filepath
@@ -159,7 +162,16 @@ class PureRefHost(HostBase, IWorkfileHost, ILoadHost, IPublishHost):
         return write_workfile_metadata(PUREREF_METADATA_CREATE_CONTEXT, data)
 
     def get_context_data(self):
-        return get_load_context_metadata(PUREREF_METADATA_CREATE_CONTEXT)
+        json_dir = _get_workfile_metadata_dir(PUREREF_METADATA_CREATE_CONTEXT)
+        if not json_dir:
+            return {}
+        json_file = os.path.join(
+            json_dir, f"{PUREREF_METADATA_CREATE_CONTEXT}.json"
+        )
+        if not os.path.exists(json_file):
+            return {}
+        with open(json_file, "r") as data:
+            return json.load(data)
 
 
 def containerise(
@@ -219,6 +231,21 @@ def save_current_workfile_context(context: dict) -> None:
     return write_context_metadata(PUREREF_SECTION_NAME_CONTEXT, context)
 
 
+def _get_workfile_metadata_dir(
+    metadata_key: str,
+    filepath: str | None = None,
+) -> str | None:
+    """Return metadata directory path for a workfile and key."""
+    if filepath is None:
+        filepath = registered_host().get_current_workfile()
+    if not filepath:
+        return None
+    workfile_name = os.path.splitext(os.path.basename(filepath))[0].strip()
+    return os.path.join(
+        get_workdir(), ".pureref_metadata", workfile_name, metadata_key
+    ).replace("\\", "/")
+
+
 def write_context_metadata(metadata_key: str, context: dict) -> None:
     """Write context data into the related json
     which stores in .pureref_metadata/key folder
@@ -232,9 +259,8 @@ def write_context_metadata(metadata_key: str, context: dict) -> None:
     """
     work_dir = get_workdir()
     json_dir = os.path.join(
-        work_dir, ".pureref_metadata", metadata_key).replace(
-            "\\", "/"
-        )
+        work_dir, ".pureref_metadata", metadata_key
+    ).replace("\\", "/")
     os.makedirs(json_dir, exist_ok=True)
     json_file = f"{json_dir}/{metadata_key}.json"
     if os.path.exists(json_file):
@@ -243,9 +269,7 @@ def write_context_metadata(metadata_key: str, context: dict) -> None:
             if value == context:
                 return
     with open(json_file, "w") as file:
-        value = json.dumps(context)
-        file.write(value)
-        file.close()
+        file.write(json.dumps(context))
 
 
 def write_workfile_metadata(metadata_key: str, data=None) -> None:
@@ -257,25 +281,16 @@ def write_workfile_metadata(metadata_key: str, data=None) -> None:
 
     Args:
         metadata_key (str): metadata key
-        data (list, optional): metadata. Defaults to None.
+        data (list | dict, optional): metadata. Defaults to None.
     """
     if data is None:
         data = []
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, metadata_key).replace(
-            "\\", "/"
-        )
+    json_dir = _get_workfile_metadata_dir(metadata_key)
+    if not json_dir:
+        return
     os.makedirs(json_dir, exist_ok=True)
     with open(f"{json_dir}/{metadata_key}.json", "w") as file:
-        value = json.dumps(data)
-        file.write(value)
-        file.close()
+        file.write(json.dumps(data))
 
 
 def get_current_workfile_context() -> dict:
@@ -317,30 +332,21 @@ def write_load_metadata(data):
     to be set for updating and switching assets in scene inventory.
 
     Args:
-        metadata_key (str): metadata key for container
         data (list): list of container data
     """
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    name = next((d["name"] for d in data), None)
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, PUREREF_SECTION_NAME_CONTAINERS).replace(
-            "\\", "/"
-        )
+    json_dir = _get_workfile_metadata_dir(PUREREF_SECTION_NAME_CONTAINERS)
+    if not json_dir:
+        return
     os.makedirs(json_dir, exist_ok=True)
-    json_file = f"{json_dir}/{name}.json"
-    if os.path.exists(json_file):
-        with open(json_file, "w"):
-            pass
-
-    with open(json_file, "w") as file:
-        value = json.dumps(data)
-        file.write(value)
-        file.close()
+    grouped: dict[str, list[dict]] = {}
+    for item in data:
+        name = item.get("name")
+        if name:
+            grouped.setdefault(name, []).append(item)
+    for name, items in grouped.items():
+        json_file = f"{json_dir}/{name}.json"
+        with open(json_file, "w") as file:
+            file.write(json.dumps(items))
 
 
 def copy_ayon_data(filepath):
@@ -352,33 +358,30 @@ def copy_ayon_data(filepath):
     Args:
         filepath (str): the workfile path to be saved
     """
+    current_filepath = registered_host().get_current_workfile()
+    if not current_filepath:
+        return
     filename = os.path.splitext(os.path.basename(filepath))[0].strip()
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
+    current_file = os.path.splitext(
+        os.path.basename(current_filepath)
+    )[0].strip()
+    if current_file == filename:
+        return
     for name in [PUREREF_METADATA_CREATE_CONTEXT,
                  PUREREF_SECTION_NAME_INSTANCES,
                  PUREREF_SECTION_NAME_CONTAINERS]:
-        src_json_dir = os.path.join(
-            work_dir, ".pureref_metadata", current_file, name).replace(
-                "\\", "/"
-            )
-        if not os.path.exists(src_json_dir):
+        src_json_dir = _get_workfile_metadata_dir(name, current_filepath)
+        if not src_json_dir or not os.path.exists(src_json_dir):
             continue
-        dst_json_dir = os.path.join(
-            work_dir, ".pureref_metadata", filename, name).replace(
-                "\\", "/"
-            )
+        dst_json_dir = _get_workfile_metadata_dir(name, filepath)
+        if not dst_json_dir:
+            continue
         os.makedirs(dst_json_dir, exist_ok=True)
-        all_fname_list = [jfile for jfile in os.listdir(src_json_dir)
-                        if jfile.endswith("json")]
-        if all_fname_list:
-            for fname in all_fname_list:
-                src_json = f"{src_json_dir}/{fname}"
-                dst_json = f"{dst_json_dir}/{fname}"
-                shutil.copy(src_json, dst_json)
+        for fname in os.listdir(src_json_dir):
+            if fname.endswith(".json"):
+                shutil.copy(
+                    f"{src_json_dir}/{fname}", f"{dst_json_dir}/{fname}"
+                )
 
 
 def get_load_context_metadata(
@@ -399,19 +402,16 @@ def get_load_context_metadata(
     file_content = {}
     work_dir = get_workdir()
     json_dir = os.path.join(
-        work_dir, ".pureref_metadata", context_name).replace(
-            "\\", "/"
-        )
+        work_dir, ".pureref_metadata", context_name
+    ).replace("\\", "/")
     if not os.path.exists(json_dir):
         return file_content
-    file_list = os.listdir(json_dir)
-    if not file_list:
-        return file_content
-    for file in file_list:
-        with open(f"{json_dir}/{file}", "r") as data:
-            content = ast.literal_eval(str(data.read().strip()))
+    for fname in os.listdir(json_dir):
+        if not fname.endswith(".json"):
+            continue
+        with open(f"{json_dir}/{fname}", "r") as data:
+            content = json.load(data)
             file_content.update(content)
-            data.close()
     return file_content
 
 
@@ -434,26 +434,15 @@ def get_load_workfile_metadata(metadata_key: str) -> list[dict]:
         list: list of metadata(create-context data or container data)
     """
     file_content = []
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, metadata_key).replace(
-            "\\", "/"
-        )
-    if not os.path.exists(json_dir):
+    json_dir = _get_workfile_metadata_dir(metadata_key)
+    if not json_dir or not os.path.exists(json_dir):
         return file_content
-    file_list = os.listdir(json_dir)
-    if not file_list:
-        return file_content
-    for file in file_list:
-        with open(f"{json_dir}/{file}", "r") as data:
+    for fname in os.listdir(json_dir):
+        if not fname.endswith(".json"):
+            continue
+        with open(f"{json_dir}/{fname}", "r") as data:
             content = json.load(data)
             file_content.extend(content)
-            data.close()
     return file_content
 
 
@@ -466,35 +455,21 @@ def imprint(container: dict, representation_id: str) -> None:
         container (dict): container
         representation_id (str): representation id
     """
-    old_container_data = []
-    data = {}
     name = container["objectName"]
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, PUREREF_SECTION_NAME_CONTAINERS).replace(
-            "\\", "/"
-        )
+    json_dir = _get_workfile_metadata_dir(PUREREF_SECTION_NAME_CONTAINERS)
+    if not json_dir or not os.path.exists(json_dir):
+        return
     js_fname = next((jfile for jfile in os.listdir(json_dir)
                      if jfile.endswith(f"{name}.json")), None)
     if js_fname:
-        with open(f"{json_dir}/{js_fname}", "r") as file:
+        json_path = f"{json_dir}/{js_fname}"
+        with open(json_path, "r") as file:
             old_container_data = json.load(file)
-            print(f"data: {type(old_container_data)}")
-            file.close()
 
-        open(f"{json_dir}/{js_fname}", 'w').close()
         for item in old_container_data:
             item["representation"] = representation_id
-            data.update(item)
-        with open(f"{json_dir}/{js_fname}", "w") as file:
-            new_container_data = json.dumps([data])
-            file.write(new_container_data)
-            file.close()
+        with open(json_path, "w") as file:
+            file.write(json.dumps(old_container_data))
 
 
 def get_instance_workfile_metadata() -> list[dict]:
@@ -509,21 +484,14 @@ def get_instance_workfile_metadata() -> list[dict]:
         list[dict]: instance data
     """
     file_content = []
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, PUREREF_SECTION_NAME_INSTANCES).replace(
-            "\\", "/"
-        )
-    if not os.path.exists(json_dir) or not os.listdir(json_dir):
+    json_dir = _get_workfile_metadata_dir(PUREREF_SECTION_NAME_INSTANCES)
+    if not json_dir or not os.path.exists(json_dir):
         return file_content
-    for file in os.listdir(json_dir):
-        with open(f"{json_dir}/{file}", "r") as data:
-            file_content = json.load(data)
+    for fname in os.listdir(json_dir):
+        if not fname.endswith(".json"):
+            continue
+        with open(f"{json_dir}/{fname}", "r") as data:
+            file_content.extend(json.load(data))
 
     return file_content
 
@@ -535,19 +503,13 @@ def remove_container_data(name: str) -> None:
     Args:
         name (str): object name stored in the container
     """
-    current_file = registered_host().get_current_workfile()
-    if current_file:
-        current_file = os.path.splitext(
-            os.path.basename(current_file))[0].strip()
-    work_dir = get_workdir()
-    json_dir = os.path.join(
-        work_dir, ".pureref_metadata",
-        current_file, PUREREF_SECTION_NAME_CONTAINERS).replace(
-            "\\", "/"
-        )
-    all_fname_list = os.listdir(json_dir)
-    json_file = next((jfile for jfile in all_fname_list
-                               if jfile == f"{name}.json"), None)
+    json_dir = _get_workfile_metadata_dir(PUREREF_SECTION_NAME_CONTAINERS)
+    if not json_dir or not os.path.exists(json_dir):
+        return
+    json_file = next(
+        (jfile for jfile in os.listdir(json_dir) if jfile == f"{name}.json"),
+        None,
+    )
     if json_file:
         os.remove(f"{json_dir}/{json_file}")
 

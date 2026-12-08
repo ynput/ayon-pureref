@@ -1,9 +1,12 @@
 """Useful functions to communicate with PureRef."""
 from __future__ import annotations
 
+import logging
 import os
 import time
 from .communication_server import CommunicationWrapper
+
+log = logging.getLogger(__name__)
 
 
 def get_workdir() -> str:
@@ -35,7 +38,7 @@ def execute_pureref_command(command: list, communicator=None) -> None:
     """
     if communicator is None:
         communicator = CommunicationWrapper.communicator
-    print(f"Executing command: {command}")
+    log.debug(f"Executing command: {command}")
     return communicator.execute_command(command)
 
 
@@ -88,11 +91,13 @@ def save_pureref_file(
     create_pur_file(file_path)
     if communicator is None:
         communicator = CommunicationWrapper.communicator
-    command = [
-        "-c", f"load;{prev_filepath}",
+    command = []
+    if prev_filepath:
+        command.extend(["-c", f"load;{prev_filepath}"])
+    command.extend([
         "-c", f"save;{file_path}",
         "-c", "exit",
-    ]
+    ])
     execute_pureref_command(command, communicator)
     # Wait a bit before asking PureRef to load back the latest file
     time.sleep(0.5)
