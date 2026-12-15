@@ -12,6 +12,7 @@ class ValidateWorkfileSaved(pyblish.api.ContextPlugin):
     label = "Validate Workfile is saved"
 
     def process(self, context):
-        if "untitled.pur" in context.data["currentFile"]:
+        current_file = context.data.get("currentFile")
+        if not current_file or "untitled.pur" in current_file:
             raise PublishValidationError(
                 "Workfile is not saved.", title=self.label)

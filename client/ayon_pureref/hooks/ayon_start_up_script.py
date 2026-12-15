@@ -21,6 +21,8 @@ class PureRefStartupScript(PreLaunchHook):
         self.launch_context.env["PUREREF_EXE"] = executable_path
         # Pop rest of launch arguments - There should not be other arguments!
         remainders = []
+        while self.launch_context.launch_args:
+            remainders.append(self.launch_context.launch_args.pop(0))
         new_launch_args = get_ayon_launcher_args(
             "run", get_launch_script_path(), executable_path
         )
